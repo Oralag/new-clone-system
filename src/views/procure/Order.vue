@@ -330,9 +330,21 @@
           <!-- 手机端商品列表 -->
           <div class="mobile-goods-list">
             <div v-if="fd.items.length === 0" class="mobile-goods-empty">{{ $t('procure.order.mobileGoodsEmpty') }}</div>
-            <div v-for="(row, index) in fd.items" :key="row.goods_id || row.goods_sn || index" class="mobile-goods-card">
+            <div v-for="(row, index) in fd.items" :key="index" class="mobile-goods-card">
               <div class="mobile-goods-head">
-                <span class="mobile-goods-index">{{ index + 1 }}</span>
+                <el-dropdown v-if="!isReadonly && fd.items.length > 1" trigger="click" max-height="280px" :persistent="false"
+                  @command="moveGoodsRow(row, $event)">
+                  <el-button link type="primary" :disabled="saving" :aria-label="$t('goods.info.sort') + ' ' + (index + 1)">
+                    {{ index + 1 }}<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item v-for="position in fd.items.length" :key="position"
+                        :command="position" :disabled="position === index + 1">{{ position }}</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+                <span v-else class="mobile-goods-index">{{ index + 1 }}</span>
                 <el-input
                   v-if="!isReadonly"
                   v-model="row.goods_name"
@@ -486,7 +498,23 @@
           <!-- 桌面端商品表格 -->
           <div class="goods-table-wrap desktop-goods-table">
             <el-table :data="fd.items" border size="small" style="width:100%" :empty-text="$t('procure.order.mobileGoodsEmpty')">
-              <el-table-column type="index" width="45" align="center" fixed="left" />
+              <el-table-column :label="$t('goods.info.sort')" width="72" align="center" fixed="left">
+                <template #default="{ row, $index }">
+                  <el-dropdown v-if="!isReadonly && fd.items.length > 1" trigger="click" max-height="280px" :persistent="false"
+                    @command="moveGoodsRow(row, $event)">
+                    <el-button link type="primary" :disabled="saving" :aria-label="$t('goods.info.sort') + ' ' + ($index + 1)">
+                      {{ $index + 1 }}<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                    </el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item v-for="position in fd.items.length" :key="position"
+                          :command="position" :disabled="position === $index + 1">{{ position }}</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                  <span v-else>{{ $index + 1 }}</span>
+                </template>
+              </el-table-column>
               <el-table-column :label="$t('procure.order.colGoodsName')" min-width="150" fixed="left">
                 <template #default="{ row }">
                   <el-input v-model="row.goods_name" size="small" :placeholder="$t('procure.order.goodsNamePlaceholder')" :disabled="isReadonly" />
@@ -2522,6 +2550,17 @@ function onLineTotalChange(row: OrderItem, value: any) {
   }
   row.price = Number((total / qty).toFixed(6))
   onPriceChange(row)
+}
+
+function moveGoodsRow(row: OrderItem, position: string | number | object) {
+  if (isReadonly.value || saving.value || typeof position !== 'number') return
+
+  const from = fd.items.indexOf(row)
+  const to = position - 1
+  if (from < 0 || !Number.isInteger(to) || to < 0 || to >= fd.items.length || from === to) return
+
+  fd.items.splice(from, 1)
+  fd.items.splice(to, 0, row)
 }
 
 function removeItem(index: number) {

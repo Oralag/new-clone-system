@@ -475,7 +475,23 @@
 
           <!-- 商品表格（桌面） -->
           <el-table v-if="!isMobile" :data="normalItems" border size="small" style="width:100%" :empty-text="$t('sale.contract.emptyGoodsHint')">
-            <el-table-column type="index" width="45" align="center" fixed="left" />
+            <el-table-column :label="$t('goods.info.sort')" width="72" align="center" fixed="left">
+              <template #default="{ row, $index }">
+                <el-dropdown v-if="!isReadonly && normalItems.length > 1" trigger="click" max-height="280px" :persistent="false"
+                  @command="moveGoodsRow(row, $event)">
+                  <el-button link type="primary" :disabled="saving" :aria-label="$t('goods.info.sort') + ' ' + ($index + 1)">
+                    {{ $index + 1 }}<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item v-for="position in normalItems.length" :key="position"
+                        :command="position" :disabled="position === $index + 1">{{ position }}</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+                <span v-else>{{ $index + 1 }}</span>
+              </template>
+            </el-table-column>
             <el-table-column :label="$t('sale.contract.colGoodsName')" min-width="150" fixed="left">
               <template #default="{ row }">
                 <el-input v-model="row.goods_name" size="small" :placeholder="$t('sale.contract.placeholderGoodsName2')" :disabled="isReadonly" />
@@ -651,7 +667,19 @@
             <div v-if="normalItems.length === 0" class="mobile-goods-empty">{{ $t('sale.contract.mobileEmptyGoods') }}</div>
             <div v-for="(row, idx) in normalItems" :key="idx" class="mobile-goods-card">
               <div class="mgc-header">
-                <span class="mgc-index">{{ idx + 1 }}</span>
+                <el-dropdown v-if="!isReadonly && normalItems.length > 1" trigger="click" max-height="280px" :persistent="false"
+                  @command="moveGoodsRow(row, $event)">
+                  <el-button link type="primary" :disabled="saving" :aria-label="$t('goods.info.sort') + ' ' + (idx + 1)">
+                    {{ idx + 1 }}<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item v-for="position in normalItems.length" :key="position"
+                        :command="position" :disabled="position === idx + 1">{{ position }}</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+                <span v-else class="mgc-index">{{ idx + 1 }}</span>
                 <span class="mgc-name">{{ row.goods_name || $t('sale.contract.mobileUnnamed') }}</span>
                 <el-tag v-if="row.line_type === 'exchange'" type="warning" size="small">{{ getExchangeGroupLabel(row.exchange_group_key) }}</el-tag>
                 <el-button v-if="!isReadonly" type="danger" link :icon="Delete" size="small" @click="removeItem(row)" />
@@ -2936,6 +2964,20 @@ function onTotalTaxChange(row: ContractItem, total: number) {
     row.price = Number((total / num).toFixed(4))
     onPriceChange(row)
   }
+}
+
+function moveGoodsRow(row: ContractItem, position: string | number | object) {
+  if (isReadonly.value || saving.value || typeof position !== 'number') return
+
+  const items = normalItems.value.slice()
+  const from = items.indexOf(row)
+  const to = position - 1
+  if (from < 0 || !Number.isInteger(to) || to < 0 || to >= items.length || from === to) return
+
+  items.splice(from, 1)
+  items.splice(to, 0, row)
+  let normalIndex = 0
+  fd.items = fd.items.map(item => item.line_type === 'gift' ? item : items[normalIndex++])
 }
 
 function removeItem(rowOrIndex: any) {
