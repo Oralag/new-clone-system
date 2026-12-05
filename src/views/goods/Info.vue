@@ -720,6 +720,16 @@
             </div>
             <el-row :gutter="24">
               <el-col :span="24">
+                <el-form-item :label="$t('goods.info.miniDisplayName')">
+                  <el-input
+                    v-model="brandFd.displayName"
+                    :disabled="isView"
+                    :placeholder="$t('goods.info.miniDisplayNamePh')"
+                    clearable
+                  />
+                </el-form-item>
+              </el-col>
+              <el-col :span="24">
                 <el-form-item :label="$t('goods.info.miniCategory')">
                   <div class="brand-mini-category-row">
                     <el-select
@@ -1727,7 +1737,7 @@ function openEdit(row: any) {
   loadBrandCategoryOptions()
   nextTick(() => { scrollRef.value?.scrollTo({ top: 0 }); loadSpecs() })
   if (row.id) {
-    loadBrandFd(row.id)
+    loadBrandFd(row.id, row.remark)
     const applyBrandRemark = (remarkStr: string) => {
       try {
         const b = JSON.parse(remarkStr || '{}')['__brand__'] || {}
@@ -1756,6 +1766,7 @@ function openEdit(row: any) {
       } catch {}
     }
     applyBrandRemark(row.remark)
+    const initialDisplayName = brandFd.displayName
     // Async refresh to avoid stale remark overwriting server-side changes (show, detailImages, etc.)
     const editingId = row.id
     http.get('/goods/ShopGoods/detail', { params: { id: row.id } })
@@ -1763,6 +1774,9 @@ function openEdit(row: any) {
         if (fd.id !== editingId) return // user switched to another record
         const freshRemark = res.data?.remark
         if (freshRemark && freshRemark !== fd.remark) {
+          if (brandFd.displayName === initialDisplayName) {
+            brandFd.displayName = readBrandDisplayName(freshRemark)
+          }
           fd.remark = freshRemark
           applyBrandRemark(freshRemark)
         }
@@ -1791,11 +1805,12 @@ function openView(row: any) {
   activeTab.value = 'base'
   loadBrandCategoryOptions()
   nextTick(() => { scrollRef.value?.scrollTo({ top: 0 }); loadSpecs() })
-  if (row.id) loadBrandFd(row.id)
+  if (row.id) loadBrandFd(row.id, row.remark)
 }
 
 function openCopy(row: any) {
   isView.value = false
+  brandFd.displayName = ''
   Object.assign(fd, defaultFd(), row, {
     id: 0, goods_sn: '',
     multi_unit: !!(row.multi_unit),
@@ -1885,6 +1900,7 @@ async function handleSave() {
       await http.post('/goods/ShopGoods/patchBrand', {
         id: fd.id,
         brand_fields: {
+          displayName: brandFd.displayName.trim(),
           image: brandFd.image,
           headerImages: brandFd.headerImages.filter(Boolean),
           detailImage: brandFd.detailImage,
@@ -1984,6 +2000,7 @@ async function handleSaveAndNew() {
       await http.post('/goods/ShopGoods/patchBrand', {
         id: savedId,
         brand_fields: {
+          displayName: brandFd.displayName.trim(),
           image: brandFd.image,
           headerImages: brandFd.headerImages.filter(Boolean),
           detailImage: brandFd.detailImage,
@@ -3121,7 +3138,8 @@ function saveBrandMap(map: Record<string, BrandCenterItem>) {
   localStorage.setItem(BRAND_STORE_KEY, JSON.stringify(map))
 }
 
-const defaultBrandFd = (): BrandCenterItem => ({
+const defaultBrandFd = (): BrandCenterItem & { displayName: string } => ({
+  displayName: '',
   wholesalePrice: 0,
   minOrderQuantity: 1,
   baseSales: 0,
@@ -3345,10 +3363,20 @@ function selectMiniCategoryTag(category: string) {
   if (!brandCategoryOptions.value.includes(name)) brandCategoryOptions.value.push(name)
 }
 
-function loadBrandFd(goodsId: number) {
+function readBrandDisplayName(remark: string | undefined): string {
+  try {
+    const name = JSON.parse(remark || '{}')?.__brand__?.displayName
+    return typeof name === 'string' ? name : ''
+  } catch {
+    return ''
+  }
+}
+
+function loadBrandFd(goodsId: number, remark: string | undefined) {
   const map = loadBrandMap()
   const saved = map[String(goodsId)]
   Object.assign(brandFd, defaultBrandFd(), saved ?? {})
+  brandFd.displayName = readBrandDisplayName(remark)
   // Ensure headerImages always has 4 slots
   while (brandFd.headerImages.length < 4) brandFd.headerImages.push('')
 }

@@ -219,7 +219,9 @@ export default {
   listOnMall: 'List on Mini-Program Points Mall',
   pointsCost: 'Points Required',
   pointsMallHint: 'When enabled, the main image will appear in the mini-program Points Mall for redemption',
-  brandSaveHint: 'Brand Center data is saved locally on this device. Click "Save" above to apply.',
+  miniDisplayName: 'Mini Program product name',
+  miniDisplayNamePh: 'Leave blank to use the ERP product name',
+  brandSaveHint: 'Click "Save" above to apply.',
   brandSaveWarn: 'Please save the product\'s basic info before filling in the Brand Center fields.',
 
   // Category dialog

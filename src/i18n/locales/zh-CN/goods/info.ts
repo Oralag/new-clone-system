@@ -219,7 +219,9 @@ export default {
   listOnMall: '上架到小程序积分商城',
   pointsCost: '所需积分',
   pointsMallHint: '开启后商品主图将展示在小程序积分商城，用户可用积分兑换',
-  brandSaveHint: '品牌中心数据保存在此设备本地，点击顶部「保存」后生效。',
+  miniDisplayName: '小程序商品名称',
+  miniDisplayNamePh: '留空时使用 ERP 商品名称',
+  brandSaveHint: '点击顶部「保存」后生效。',
   brandSaveWarn: '请先保存商品基本信息，再填写品牌中心字段。',
 
   // 分类弹框
