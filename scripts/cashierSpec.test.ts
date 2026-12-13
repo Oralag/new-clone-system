@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resolveSpecCartLine, withHostSpecOption } from '../src/utils/cashierSpec.ts'
+import { extractSpecOptionValues, parseGoodsSpecPayload, resolveSpecCartLine, withHostSpecOption } from '../src/utils/cashierSpec.ts'
 
 const naipiHost = {
   id: 969,
@@ -175,4 +175,34 @@ test('规格值里的斜杠保持原样，不拆成多个选项', () => {
     },
   )
   assert.deepEqual(model.attrs[0].values, ['4颗/350克', '4颗/350克2'])
+})
+
+test('炒米粉/散装仅含 unit_linked_goods 时不解析出任何规格', () => {
+  const parsed = parseGoodsSpecPayload('{"unit_linked_goods":{}}')
+  assert.deepEqual(parsed, { attrs: [], skus: {} })
+  assert.deepEqual(extractSpecOptionValues('{"unit_linked_goods":{}}'), [])
+})
+
+test('坚果奶棒/散装解析出自身 5 个口味和 SKU', () => {
+  const raw = JSON.stringify({
+    attrs: [{ name: '口味', values: ['奶派坚果芒果樱桃', '樱桃味干噎酸奶', '原味牛奶条', '牛百顺原味奶条', '牛百顺果味奶条'] }],
+    skus: {
+      奶派坚果芒果樱桃: { sell_price: 35, cost_price: 24, sku_sn: '', barcode: '' },
+      樱桃味干噎酸奶: { sell_price: 35, cost_price: 15, sku_sn: '', barcode: '' },
+    },
+    unit_linked_goods: {},
+  })
+  const parsed = parseGoodsSpecPayload(raw)
+  assert.equal(parsed.attrs.length, 1)
+  assert.equal(parsed.attrs[0].name, '口味')
+  assert.deepEqual(parsed.attrs[0].values, ['奶派坚果芒果樱桃', '樱桃味干噎酸奶', '原味牛奶条', '牛百顺原味奶条', '牛百顺果味奶条'])
+  assert.equal(parsed.skus['奶派坚果芒果樱桃'].sell_price, 35)
+  assert.deepEqual(extractSpecOptionValues(raw), ['奶派坚果芒果樱桃', '樱桃味干噎酸奶', '原味牛奶条', '牛百顺原味奶条', '牛百顺果味奶条'])
+})
+
+test('普通文本规格与空字符串不解析为多规格选项', () => {
+  assert.deepEqual(parseGoodsSpecPayload('500g'), { attrs: [], skus: {} })
+  assert.deepEqual(parseGoodsSpecPayload(''), { attrs: [], skus: {} })
+  assert.deepEqual(extractSpecOptionValues('500g'), [])
+  assert.deepEqual(extractSpecOptionValues(''), [])
 })

@@ -1145,7 +1145,7 @@ import { useRoute } from 'vue-router'
 import ScTable from '@/components/ScTable.vue'
 import { getProcureOrderList, createProcureOrder, updateProcureOrder, deleteProcureOrder, getSupplierList, createSupplier, auditProcureOrder, auditProcureInhouse, getProcureInhouseList, getProcureReturnList } from '@/api/procure'
 import { getWarehouseList } from '@/api/warehouse'
-import { getBomList, getBomByGoods, getUnitConvert, updateGoods, saveUnitConvert, getGoodsList, getUnitList, createGoods } from '@/api/goods'
+import { getBomList, getBomByGoods, getUnitConvert, updateGoods, saveUnitConvert, getGoodsList, readGoods, getUnitList, createGoods } from '@/api/goods'
 import GoodsSelect from '@/components/GoodsSelect.vue'
 import { getFundList, createFund, getPayReceiptList, createPayReceipt, deletePayReceipt, createExpense } from '@/api/finance'
 import http from '@/api/http'
@@ -2156,10 +2156,9 @@ async function fetchGoodsSpecs(goodsId: number) {
   if (!goodsId || goodsSpecMap[goodsId] !== undefined) return
   goodsSpecMap[goodsId] = []
   try {
-    const res = await getGoodsList({ id: goodsId, list_rows: 1 })
-    const rows = res.data?.rows ?? []
-    const g = rows[0]
-    if (!g || !g.multi_spec) return
+    const res = await readGoods(goodsId)
+    const g = res.data
+    if (!g || Number(g.id) !== Number(goodsId) || !g.multi_spec) return
     const { options, skus } = parseSpecJson(String(g.spec || ''))
     goodsSpecMap[goodsId] = options
     goodsSkuDataMap[goodsId] = skus

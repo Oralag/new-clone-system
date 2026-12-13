@@ -426,7 +426,8 @@ import { useReconcile } from '@/composables/useReconcile'
 import GoodsSelect from '@/components/GoodsSelect.vue'
 import { getProcurePlanList, createProcurePlan, deleteProcurePlan, getSupplierList, createSupplier, auditProcurePlan } from '@/api/procure'
 import { getWarehouseList } from '@/api/warehouse'
-import { getSpecList } from '@/api/goods'
+import { readGoods } from '@/api/goods'
+import { extractSpecOptionValues } from '@/utils/cashierSpec'
 import { getStaffList } from '@/api/personnel'
 import StaffSelect from '@/components/StaffSelect.vue'
 import http from '@/api/http'
@@ -453,18 +454,21 @@ function parseItems(goodsInfo: any): any[] {
 }
 
 const goodsSpecMap = reactive<Record<number, string[]>>({})
-async function fetchGoodsSpecs(goodsId: number) {
-  if (!goodsId || goodsSpecMap[goodsId] !== undefined) return
+async function fetchGoodsSpecs(goodsId: number, goodsSpec?: string) {
+  if (!goodsId) return
+  if (goodsSpecMap[goodsId]?.length > 0) return
+  const fromInline = extractSpecOptionValues(goodsSpec)
+  if (fromInline.length > 0) {
+    goodsSpecMap[goodsId] = fromInline
+    return
+  }
+  if (goodsSpecMap[goodsId] !== undefined) return
   goodsSpecMap[goodsId] = []
   try {
-    const res = await getSpecList({ goods_id: goodsId, list_rows: 100 })
-    const specs: any[] = res.data?.rows ?? []
-    const options: string[] = []
-    for (const s of specs) {
-      const vals = (s.spec_value || s.values || '').split(/[,，]/).map((v: string) => v.trim()).filter(Boolean)
-      options.push(...vals)
+    const res = await readGoods(goodsId)
+    if (Number(res.data?.id) === Number(goodsId)) {
+      goodsSpecMap[goodsId] = extractSpecOptionValues(res.data?.spec)
     }
-    goodsSpecMap[goodsId] = [...new Set(options)]
   } catch { /* ignore */ }
 }
 const searchForm = reactive<any>({ plan_no: '', supplier_name: '', status: '', not_status: 3 })

@@ -92,6 +92,55 @@ function nameLooksLikeVariant(name: string, values: string[]): boolean {
   return !!name && values.every(value => value.startsWith(name) && name.length < value.length)
 }
 
+export function parseGoodsSpecPayload(specSource: unknown): {
+  attrs: CashierSpecAttr[]
+  skus: Record<string, CashierSpecSku>
+} {
+  let raw: any = null
+  if (specSource && typeof specSource === 'object' && !Array.isArray(specSource)) {
+    raw = specSource
+  } else if (typeof specSource === 'string') {
+    const trimmed = specSource.trim()
+    if (!trimmed.startsWith('{')) return { attrs: [], skus: {} }
+    try {
+      const parsed = JSON.parse(trimmed)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { attrs: [], skus: {} }
+      raw = parsed
+    } catch {
+      return { attrs: [], skus: {} }
+    }
+  } else {
+    return { attrs: [], skus: {} }
+  }
+
+  const attrs: CashierSpecAttr[] = (Array.isArray(raw.attrs) ? raw.attrs : [])
+    .map((attr: any) => ({
+      name: String(attr?.name ?? '').trim(),
+      values: specValues(attr?.values),
+    }))
+    .filter(attr => attr.values.length > 0)
+
+  const skus: Record<string, CashierSpecSku> = {}
+  if (raw.skus && typeof raw.skus === 'object' && !Array.isArray(raw.skus)) {
+    for (const [key, value] of Object.entries(raw.skus as Record<string, CashierSpecSku>)) {
+      if (value && typeof value === 'object') skus[key] = { ...value }
+    }
+  }
+
+  return { attrs, skus }
+}
+
+export function extractSpecOptionValues(specSource: unknown): string[] {
+  const { attrs } = parseGoodsSpecPayload(specSource)
+  const options: string[] = []
+  for (const attr of attrs) {
+    for (const val of attr.values) {
+      if (val && !options.includes(val)) options.push(val)
+    }
+  }
+  return options
+}
+
 export function withHostSpecOption(host: CashierHostGoods, raw: { attrs?: unknown; skus?: unknown }): CashierSpecModel {
   const skus: Record<string, CashierSpecSku> = {}
   if (raw?.skus && typeof raw.skus === 'object' && !Array.isArray(raw.skus)) {

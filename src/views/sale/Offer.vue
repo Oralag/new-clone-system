@@ -324,7 +324,8 @@ import { useReconcile } from '@/composables/useReconcile'
 import GoodsSelect from '@/components/GoodsSelect.vue'
 import { getOfferList, createOffer, updateOffer, deleteOffer, auditOffer } from '@/api/sale'
 import { getSaleCustomerList, createSaleCustomer } from '@/api/sale'
-import { getSpecList, getUnitConvert, getGoodsList } from '@/api/goods'
+import { readGoods, getUnitConvert, getGoodsList } from '@/api/goods'
+import { extractSpecOptionValues } from '@/utils/cashierSpec'
 import http from '@/api/http'
 import { loadLevels, loadLevelMap, getLevelPrice, type LevelItem } from '@/utils/customerLevel'
 import StaffSelect from '@/components/StaffSelect.vue'
@@ -357,29 +358,19 @@ function parseRemark(remark: string): string {
 const goodsSpecMap = reactive<Record<number, string[]>>({})
 async function fetchGoodsSpecs(goodsId: number, goodsSpec?: string) {
   if (!goodsId) return
-  // 已有数据不重复拉；空数组允许重试（数据可能后来才写入后端）
   if (goodsSpecMap[goodsId]?.length > 0) return
+  const fromInline = extractSpecOptionValues(goodsSpec)
+  if (fromInline.length > 0) {
+    goodsSpecMap[goodsId] = fromInline
+    return
+  }
+  if (goodsSpecMap[goodsId] !== undefined) return
   goodsSpecMap[goodsId] = []
   try {
-    const res = await getSpecList({ goods_id: goodsId, list_rows: 100 })
-    const specs: any[] = res.data?.rows ?? []
-    const options: string[] = []
-    for (const s of specs) {
-      const vals = (s.spec_value || s.values || '').split(/[,，]/).map((v: string) => v.trim()).filter(Boolean)
-      options.push(...vals)
+    const res = await readGoods(goodsId)
+    if (Number(res.data?.id) === Number(goodsId)) {
+      goodsSpecMap[goodsId] = extractSpecOptionValues(res.data?.spec)
     }
-    // 降级：从 goods.spec JSON 字段解析（跨设备兼容）
-    if (options.length === 0 && goodsSpec) {
-      try {
-        const parsed = JSON.parse(goodsSpec)
-        if (Array.isArray(parsed.attrs)) {
-          for (const attr of parsed.attrs) {
-            options.push(...(attr.values ?? []))
-          }
-        }
-      } catch {}
-    }
-    goodsSpecMap[goodsId] = [...new Set(options)]
   } catch {}
 }
 

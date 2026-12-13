@@ -1093,10 +1093,10 @@ import {
   getGoodsCateList, createGoodsCate, updateGoodsCate, deleteGoodsCate,
   getBrandList, createBrand,
   getUnitList, createUnit,
-  getSpecList, createSpec, deleteSpec,
   getBomByGoods, getBomList, updateBom,
   getUnitConvert, saveUnitConvert,
 } from '@/api/goods'
+import { parseGoodsSpecPayload } from '@/utils/cashierSpec'
 import { getStockList } from '@/api/warehouse'
 import { useImageUpload } from '@/composables/useImageUpload'
 
@@ -1633,42 +1633,7 @@ onMounted(() => {
   })()
   loadBomView()
   window.addEventListener('resize', handleMobileResize)
-  // 后台自动同步：把本地 localStorage 里的规格数据推送到后端
-  autoSyncAllLocalSpecs()
 })
-
-async function autoSyncAllLocalSpecs() {
-  try {
-    const attrsMap = JSON.parse(localStorage.getItem('erp_spec_attrs') || '{}')
-    const goodsIds = Object.keys(attrsMap).filter(id => {
-      const attrs = attrsMap[id]
-      return Array.isArray(attrs) && attrs.some((a: any) => a.values?.length > 0)
-    })
-    if (!goodsIds.length) return
-    for (const gid of goodsIds) {
-      try {
-        // 检查后端是否已有数据，没有就同步
-        const existing = await getSpecList({ goods_id: Number(gid), list_rows: 1 })
-        if ((existing.data?.total ?? 0) > 0) continue
-        const attrs = attrsMap[gid]
-        // 删旧记录（理论上是空的，但防御性清一下）
-        // 写入规格属性
-        for (const attr of attrs) {
-          if (attr.name && attr.values?.length > 0) {
-            await createSpec({ goods_id: Number(gid), name: attr.name, values: attr.values.join(',') })
-          }
-        }
-        // 同时把 sku 价格写入 goods.spec 字段
-        const skuMap = JSON.parse(localStorage.getItem('erp_sku_map') || '{}')[gid] ?? {}
-        const specJson = JSON.stringify({
-          attrs: attrs.map((a: any) => ({ name: a.name, values: a.values })),
-          skus: skuMap,
-        })
-        await updateGoods({ id: Number(gid), spec: specJson })
-      } catch { /* 单个商品失败不影响其他 */ }
-    }
-  } catch { /* 整体失败静默 */ }
-}
 onUnmounted(() => window.removeEventListener('resize', handleMobileResize))
 
 // ── 表单数据 ─────────────────────────────────────────────────────────────────
@@ -1701,11 +1666,15 @@ function openCreate() {
   Object.assign(brandFd, defaultBrandFd())
   brandFd.headerImages = ['', '', '', '']
   specList.value = []
+  specAttrs.value = []
+  skuList.value = []
+  specDirty.value = false
   multiUnitRows.value = []
   minSaleUnitIdx.value = 0
   defaultSaleUnitIdx.value = 0
   showForm.value = true
   activeTab.value = 'base'
+  specDirty.value = false
   loadBrandCategoryOptions()
   nextTick(() => scrollRef.value?.scrollTo({ top: 0 }))
 }
@@ -1734,6 +1703,7 @@ function openEdit(row: any) {
   })
   showForm.value = true
   activeTab.value = 'base'
+  specDirty.value = false
   loadBrandCategoryOptions()
   nextTick(() => { scrollRef.value?.scrollTo({ top: 0 }); loadSpecs() })
   if (row.id) {
@@ -1772,6 +1742,11 @@ function openEdit(row: any) {
     http.get('/goods/ShopGoods/detail', { params: { id: row.id } })
       .then((res: any) => {
         if (fd.id !== editingId) return // user switched to another record
+        const freshSpec = res.data?.spec
+        if (!specDirty.value && freshSpec !== undefined && freshSpec !== fd.spec) {
+          fd.spec = freshSpec
+          loadSpecs()
+        }
         const freshRemark = res.data?.remark
         if (freshRemark && freshRemark !== fd.remark) {
           if (brandFd.displayName === initialDisplayName) {
@@ -1803,6 +1778,7 @@ function openView(row: any) {
   } catch { fd.user_remark = '' }
   showForm.value = true
   activeTab.value = 'base'
+  specDirty.value = false
   loadBrandCategoryOptions()
   nextTick(() => { scrollRef.value?.scrollTo({ top: 0 }); loadSpecs() })
   if (row.id) loadBrandFd(row.id, row.remark)
@@ -1819,6 +1795,7 @@ function openCopy(row: any) {
   fd.user_remark = ''
   showForm.value = true
   activeTab.value = 'base'
+  specDirty.value = false
   loadBrandCategoryOptions()
   nextTick(() => { scrollRef.value?.scrollTo({ top: 0 }); loadSpecs() })
 }
@@ -2585,6 +2562,7 @@ interface SpecAttr {
 }
 
 const specAttrs = ref<SpecAttr[]>([])
+const specDirty = ref(false)
 const specSyncing = ref(false)
 async function manualSyncSpec() {
   if (!fd.id) return
@@ -2607,6 +2585,7 @@ interface SkuRow {
   cost_price: number
   stock: number
   barcode: string
+  goods_id?: number
 }
 const skuList = ref<SkuRow[]>([])
 
@@ -2623,7 +2602,14 @@ function saveSkuData(goodsId: number) {
     const skuData: Record<string, any> = {}
     for (const row of skuList.value) {
       const key = row.vals.join('|')
-      skuData[key] = { sku_sn: row.sku_sn, sell_price: row.sell_price, cost_price: row.cost_price, stock: row.stock, barcode: row.barcode }
+      skuData[key] = {
+        sku_sn: row.sku_sn,
+        sell_price: row.sell_price,
+        cost_price: row.cost_price,
+        stock: row.stock,
+        barcode: row.barcode,
+        ...(row.goods_id ? { goods_id: row.goods_id } : {}),
+      }
     }
     map[goodsId] = skuData
     localStorage.setItem(SKU_KEY, JSON.stringify(map))
@@ -2631,13 +2617,6 @@ function saveSkuData(goodsId: number) {
 }
 
 const SPEC_ATTRS_KEY = 'erp_spec_attrs'  // { goods_id: [{name, values}] }
-
-function loadSpecAttrs(goodsId: number) {
-  try {
-    const map = JSON.parse(localStorage.getItem(SPEC_ATTRS_KEY) || '{}')
-    return (map[goodsId] ?? []).map((a: any) => ({ ...a, _inputVisible: false, _inputVal: '', _inputRef: null }))
-  } catch { return [] }
-}
 
 function saveSpecAttrs(goodsId: number) {
   try {
@@ -2647,18 +2626,35 @@ function saveSpecAttrs(goodsId: number) {
   } catch {}
 }
 
-// Also sync with backend spec API (best-effort)
+function clearLocalSpecData(goodsId: number) {
+  try {
+    const attrsMap = JSON.parse(localStorage.getItem(SPEC_ATTRS_KEY) || '{}')
+    if (goodsId in attrsMap) {
+      delete attrsMap[goodsId]
+      localStorage.setItem(SPEC_ATTRS_KEY, JSON.stringify(attrsMap))
+    }
+  } catch {}
+  try {
+    const skuMap = JSON.parse(localStorage.getItem(SKU_KEY) || '{}')
+    if (goodsId in skuMap) {
+      delete skuMap[goodsId]
+      localStorage.setItem(SKU_KEY, JSON.stringify(skuMap))
+    }
+  } catch {}
+}
+
+// 从当前商品自身的服务端 goods.spec 读取多规格配置（不再读取全店 ShopSpec 或 localStorage 覆盖）
 async function loadSpecs() {
   if (!fd.id) { specAttrs.value = []; skuList.value = []; multiUnitRows.value = []; return }
-  // Load from localStorage first (source of truth for our multi-spec)
-  specAttrs.value = loadSpecAttrs(fd.id)
-  // Auto-enable multi_spec if saved spec attrs exist
-  if (specAttrs.value.length > 0) fd.multi_spec = true
-  rebuildSkuList()
-  // 自动同步：本地有规格数据就同步到后端（await 确保完成）
-  if (specAttrs.value.filter(a => a.values.length > 0).length > 0) {
-    await syncSpecToBackend(fd.id)
-  }
+  const parsed = parseGoodsSpecPayload(fd.spec)
+  specAttrs.value = parsed.attrs.map(a => ({
+    name: a.name,
+    values: [...a.values],
+    _inputVisible: false,
+    _inputVal: '',
+    _inputRef: null,
+  }))
+  rebuildSkuList(parsed.skus)
   // Load multi-unit：优先从服务端取，没有再降级到 localStorage
   const serverUnits = await loadMultiUnitsFromServer(fd.id)
   const saved = serverUnits.length ? serverUnits : loadMultiUnits(fd.id)
@@ -2674,17 +2670,18 @@ async function loadSpecs() {
   }
 }
 
-function rebuildSkuList() {
+function rebuildSkuList(serverSkus?: Record<string, any>) {
   const validAttrs = specAttrs.value.filter(a => a.values.length > 0)
   if (validAttrs.length === 0) { skuList.value = []; return }
 
   // Cartesian product of all spec value arrays
   const combos = cartesian(validAttrs.map(a => a.values))
-  const savedData = fd.id ? loadSkuData(fd.id) : {}
+  const parsedSkus = serverSkus ?? parseGoodsSpecPayload(fd.spec).skus
+  const localData = fd.id ? loadSkuData(fd.id) : {}
 
   skuList.value = combos.map(vals => {
     const key = vals.join('|')
-    const saved = savedData[key] ?? {}
+    const saved = parsedSkus[key] ?? localData[key] ?? {}
     return {
       vals,
       sku_sn: saved.sku_sn ?? '',
@@ -2692,6 +2689,7 @@ function rebuildSkuList() {
       cost_price: saved.cost_price ?? fd.cost_price ?? 0,
       stock: saved.stock ?? 0,
       barcode: saved.barcode ?? '',
+      ...(saved.goods_id ? { goods_id: Number(saved.goods_id) } : {}),
     }
   })
 }
@@ -2704,20 +2702,24 @@ function cartesian(arrays: string[][]): string[][] {
 }
 
 function onMultiSpecChange(val: any) {
+  specDirty.value = true
   if (!val) { specAttrs.value = []; skuList.value = [] }
 }
 
 function addSpecAttr() {
+  specDirty.value = true
   specAttrs.value.push({ name: '', values: [], _inputVisible: false, _inputVal: '', _inputRef: null })
 }
 
 function removeSpecAttr(idx: number) {
+  specDirty.value = true
   specAttrs.value.splice(idx, 1)
   rebuildSkuList()
   if (fd.id) saveSpecAttrs(fd.id)
 }
 
 function removeSpecValue(aIdx: number, vIdx: number) {
+  specDirty.value = true
   specAttrs.value[aIdx].values.splice(vIdx, 1)
   rebuildSkuList()
   if (fd.id) saveSpecAttrs(fd.id)
@@ -2732,6 +2734,7 @@ function confirmAddValue(aIdx: number) {
   const attr = specAttrs.value[aIdx]
   const val = attr._inputVal.trim()
   if (val && !attr.values.includes(val)) {
+    specDirty.value = true
     attr.values.push(val)
     rebuildSkuList()
     if (fd.id) saveSpecAttrs(fd.id)
@@ -2752,6 +2755,7 @@ function batchFillSkuPrice() {
 }
 
 function confirmBatchPrice() {
+  specDirty.value = true
   for (const row of skuList.value) {
     row.sell_price = batchSellPrice.value
     row.cost_price = batchCostPrice.value
@@ -2766,6 +2770,8 @@ async function persistSpecData(goodsId: number) {
     saveSpecAttrs(goodsId)
     saveSkuData(goodsId)
     await syncSpecToBackend(goodsId)
+  } else {
+    clearLocalSpecData(goodsId)
   }
   if (fd.multi_unit) {
     saveMultiUnits(goodsId)
@@ -2775,30 +2781,29 @@ async function persistSpecData(goodsId: number) {
 
 async function syncSpecToBackend(goodsId: number) {
   try {
-    // Get existing specs
-    const existing = await getSpecList({ goods_id: goodsId, list_rows: 200 })
-    const rows: any[] = existing.data?.rows ?? []
-    // Delete all existing
-    for (const r of rows) await deleteSpec(r.id)
-    // Re-create from specAttrs
-    for (const attr of specAttrs.value) {
-      if (attr.name && attr.values.length > 0) {
-        await createSpec({ goods_id: goodsId, name: attr.name, values: attr.values.join(',') })
-      }
-    }
-    // Write full spec+sku JSON to goods.spec field so all devices can read it
+    // 直接写入当前商品自己的 goods.spec 字段，保留已有 unit_linked_goods / unit_cost_prices 等字段，不再写入全店 ShopSpec 表
     const skuMap: Record<string, any> = {}
     for (const row of skuList.value) {
-      skuMap[row.vals.join('|')] = { sell_price: row.sell_price, cost_price: row.cost_price, sku_sn: row.sku_sn, barcode: row.barcode }
+      skuMap[row.vals.join('|')] = {
+        sell_price: row.sell_price,
+        cost_price: row.cost_price,
+        sku_sn: row.sku_sn,
+        barcode: row.barcode,
+        ...(row.goods_id ? { goods_id: row.goods_id } : {}),
+      }
     }
-    // 保留 unit_linked_goods 不被覆盖
-    let existingUnitLinked: any = {}
-    try { existingUnitLinked = JSON.parse(fd.spec || '{}').unit_linked_goods || {} } catch {}
+    let existingSpec: Record<string, any> = {}
+    try {
+      const parsed = JSON.parse(fd.spec || '{}')
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) existingSpec = parsed
+    } catch {}
     const specJson = JSON.stringify({
+      ...existingSpec,
       attrs: specAttrs.value.filter(a => a.values.length > 0).map(a => ({ name: a.name, values: a.values })),
       skus: skuMap,
-      unit_linked_goods: existingUnitLinked,
+      unit_linked_goods: existingSpec.unit_linked_goods || {},
     })
+    fd.spec = specJson
     await updateGoods({ id: goodsId, spec: specJson })
   } catch {}
 }

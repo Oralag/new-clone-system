@@ -1445,7 +1445,8 @@ import GoodsSelect from '@/components/GoodsSelect.vue'
 import { getContractList, createContract, updateContract, deleteContract, auditContract, getContractDetail, getOfferList, getOfferDetail, auditOffer, getSaleReturnList, getSaleOutList, createSaleOut, auditSaleOut, deleteSaleOut, createSaleExchange, auditSaleExchange, getSaleExchangeList } from '@/api/sale'
 import { getUnitConvert } from '@/api/goods'
 import { getSaleCustomerList, createSaleCustomer } from '@/api/sale'
-import { getSpecList, getGoodsList, getBomList } from '@/api/goods'
+import { readGoods, getGoodsList, getBomList } from '@/api/goods'
+import { extractSpecOptionValues } from '@/utils/cashierSpec'
 import { getStaffList } from '@/api/personnel'
 import { getFundList, createCollectReceipt, updateCollectReceipt, getCollectReceiptList, getPayReceiptList, createPayReceipt, deletePayReceipt, getExpenseList, createExpense, deleteExpense } from '@/api/finance'
 import http from '@/api/http'
@@ -1642,18 +1643,21 @@ function confirmWC() {
   wcVisible.value = false
 }
 
-async function fetchGoodsSpecs(goodsId: number) {
-  if (!goodsId || goodsSpecMap[goodsId]?.length > 0) return
+async function fetchGoodsSpecs(goodsId: number, goodsSpec?: string) {
+  if (!goodsId) return
+  if (goodsSpecMap[goodsId]?.length > 0) return
+  const fromInline = extractSpecOptionValues(goodsSpec)
+  if (fromInline.length > 0) {
+    goodsSpecMap[goodsId] = fromInline
+    return
+  }
+  if (goodsSpecMap[goodsId] !== undefined) return
   goodsSpecMap[goodsId] = []
   try {
-    const res = await getSpecList({ goods_id: goodsId, list_rows: 100 })
-    const specs: any[] = res.data?.rows ?? []
-    const options: string[] = []
-    for (const s of specs) {
-      const vals = (s.spec_value || s.values || '').split(/[,，]/).map((v: string) => v.trim()).filter(Boolean)
-      options.push(...vals)
+    const res = await readGoods(goodsId)
+    if (Number(res.data?.id) === Number(goodsId)) {
+      goodsSpecMap[goodsId] = extractSpecOptionValues(res.data?.spec)
     }
-    goodsSpecMap[goodsId] = [...new Set(options)]
   } catch { /* ignore */ }
 }
 

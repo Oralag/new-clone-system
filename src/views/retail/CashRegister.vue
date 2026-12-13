@@ -682,7 +682,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Search, Delete, CircleCheckFilled, Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { getGoodsList, getGoodsCateList, getUnitConvert, createGoods, getUnitList, readGoods, getSpecList, getBomList } from '@/api/goods'
+import { getGoodsList, getGoodsCateList, getUnitConvert, createGoods, getUnitList, readGoods, getBomList } from '@/api/goods'
 import { getMemberList, createRetailOrder, getRetailOrderList, getStoreList } from '@/api/retail'
 import { getSaleContractList } from '@/api/reports'
 import { createProcureOrder, auditProcureOrder, getSupplierList, createSupplier } from '@/api/procure'
@@ -691,7 +691,7 @@ import http from '@/api/http'
 import { useStockRefreshStore } from '@/stores/stockRefresh'
 import { usePermissionStore } from '@/stores/permission'
 import { distributeRetailItems, normalizeRetailSettlement } from '@/utils/retailPricing'
-import { resolveSpecCartLine, withHostSpecOption } from '@/utils/cashierSpec'
+import { parseGoodsSpecPayload, resolveSpecCartLine, withHostSpecOption } from '@/utils/cashierSpec'
 
 const { t } = useI18n()
 
@@ -776,6 +776,7 @@ const ssSelectedVals = ref<string[]>([])
 const ssSkuMap = ref<Record<string, any>>({})
 const ssBindLinkedGoods = ref(false)
 const ssWeighAfter = ref(false) // 散装+规格：选完规格后进称重弹窗
+let ssRequestId = 0
 
 const ssCurrentSku = computed(() => {
   const key = ssSelectedVals.value.join('|')
@@ -819,6 +820,7 @@ function adoptSpecModel(g: any, attrs: unknown, skus: unknown) {
 }
 
 async function openSpecSelect(g: any) {
+  const requestId = ++ssRequestId
   ssGoods.value = g
   ssSpecAttrs.value = []
   ssSkuMap.value = {}
@@ -826,52 +828,31 @@ async function openSpecSelect(g: any) {
   ssBindLinkedGoods.value = false
   specSelectVisible.value = true
 
-  // 从后端拉完整商品数据（列表接口可能不返回 spec 大字段）
-  let specSource = g.spec || ''
+  // 只使用当前商品自己的服务端规格（禁止回退到全店 ShopSpec 或本机 localStorage，避免跨商品串规格）
+  let freshGoods = g
   try {
     const res = await readGoods(g.id)
-    specSource = res.data?.spec || specSource
-  } catch {}
-
-  let loaded = false
-  try {
-    if (specSource) {
-      const specData = JSON.parse(specSource)
-      if (Array.isArray(specData.attrs) && specData.attrs.length > 0) {
-        loaded = adoptSpecModel(g, specData.attrs, specData.skus ?? {})
-      }
+    if (requestId !== ssRequestId || !specSelectVisible.value) return
+    if (Number(res.data?.id) === Number(g.id)) {
+      freshGoods = { ...g, ...res.data, id: Number(g.id) }
     }
-  } catch {}
-
-  if (!loaded) {
-    // 兜底1：localStorage（同设备且已设置过规格）
-    try {
-      const attrsMap = JSON.parse(localStorage.getItem('erp_spec_attrs') || '{}')
-      const localAttrs = (attrsMap[g.id] ?? []).filter((a: any) => a.values?.length > 0)
-      if (localAttrs.length > 0) {
-        let localSkus: Record<string, any> = {}
-        try {
-          const skuMap = JSON.parse(localStorage.getItem('erp_sku_map') || '{}')
-          localSkus = skuMap[g.id] ?? {}
-        } catch { localSkus = {} }
-        loaded = adoptSpecModel(g, localAttrs, localSkus)
-      }
-    } catch {}
+  } catch {
+    if (requestId !== ssRequestId || !specSelectVisible.value) return
   }
 
+  ssGoods.value = freshGoods
+  const parsed = parseGoodsSpecPayload(freshGoods.spec)
+  const loaded = parsed.attrs.length > 0 && adoptSpecModel(freshGoods, parsed.attrs, parsed.skus)
+
   if (!loaded) {
-    // 兜底2：从 ShopSpec 结构化表读规格属性（不含SKU价格）
-    try {
-      const specRes = await getSpecList({ goods_id: g.id, list_rows: 100 })
-      const specRows: any[] = specRes.data?.rows ?? []
-      if (specRows.length > 0) {
-        const rows = specRows.map((r: any) => ({
-          name: r.name,
-          values: typeof r.values === 'string' ? r.values.split(',').map((v: string) => v.trim()).filter(Boolean) : (r.values ?? []),
-        })).filter((a: any) => a.values.length > 0)
-        loaded = adoptSpecModel(g, rows, {})
-      }
-    } catch {}
+    specSelectVisible.value = false
+    ssWeighAfter.value = false
+    if (Number(freshGoods.goods_type) === 5) {
+      openWeightCalc(freshGoods)
+    } else {
+      addToCart(freshGoods)
+    }
+    return
   }
 
   ssSelectedVals.value = ssSpecAttrs.value.map(() => '')
