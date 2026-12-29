@@ -5691,7 +5691,7 @@ let contact=`<footer id="contact-section" class="profileEnd">
 <div class="endRow printText"><span>关于我　/　About Me</span><span>${esc(d.year)}</span></div>
 <div class="endGrid"><div><h2>${esc(d.name)}</h2><h3>${esc(d.cn)}　/　${esc(d.role)}</h3>${d.city?esc(d.city):''}</div>
 <div class="contactActions"><div class="printText"><h3>个人简介　<em>About</em></h3><p>${esc(d.bio)}</p><p>${esc(d.caption)}</p></div>
-<button type="button" id="contactNoteButton" aria-haspopup="dialog">联系方式 <span aria-hidden="true">+</span></button><button id="copy" ${hasMail?'':'hidden'}>复制邮箱</button><a id="printBio" href="churan-profile.pdf" download="初然-个人简介.pdf">个人简介 PDF</a></div>
+<button type="button" id="contactNoteButton" aria-haspopup="dialog">联系方式 <span aria-hidden="true">+</span></button><button id="copy" ${hasMail?'':'hidden'}>复制邮箱</button><button type="button" id="printBio" aria-haspopup="dialog">个人简介 PDF</button></div>
 <div class="printText"><h3>工作领域　<em>Practice</em></h3>${cats.map(q=>'<button class="endLink" data-work="'+d.list.indexOf(q)+'"><span>'+esc(q.type)+'</span><span>'+members(q.type).length+' 个案例　↗</span></button>').join('')}</div></div>
 <section class="credits"><h3>品牌项目 <em lang="en">Selected brands</em></h3>
 <ul>${['好丽友','巴黎水','雀巢咖啡','健力多','金锣','仙乐'].map(v=>'<li>'+v+'</li>').join('')}</ul></section>
@@ -5824,6 +5824,18 @@ $('contactNoteButton').onclick=openContactNote
 document.querySelectorAll('.endLink').forEach(link=>link.onclick=()=>showWork(Number(link.dataset.work),true))
 $('contact').textContent=hasMail?'Contact':'Profile';$('jumpmail').innerHTML='联系<small>CONTACT</small>';if(!hasMail){$('jumpmail').innerHTML='个人<small>PROFILE</small>'}
 
+$('printBio').onclick=()=>{
+ const preview=document.createElement('dialog')
+ preview.id='profilePreview'
+ preview.setAttribute('aria-label','个人简介 PDF 预览')
+ preview.innerHTML=`<div class="profileBar"><strong>个人简介</strong><a href="churan-profile.pdf" download="初然-个人简介.pdf">下载 PDF</a><button type="button" aria-label="关闭预览">×</button></div>
+ <img src="churan-preview.png" alt="初然个人简介，含联系方式、教育背景、工作经历、荣誉与证书、软件与工具">`
+ document.body.append(preview)
+ preview.querySelector('button').onclick=()=>preview.close()
+ preview.onclick=e=>{if(e.target===preview)preview.close()}
+ preview.onclose=()=>preview.remove()
+ preview.showModal()
+}
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(d.mail);$('copy').textContent='已复制'}catch{prompt('复制邮箱',d.mail)}}
 sync()}
 function restore(){
@@ -6479,5 +6491,12 @@ html body #sheet[data-view=single] .sectionHead .packIntro p{width:min(100%,940p
  #about-section .heroType .coverSignature{transform:none;width:min(20vw,11svh,115px);margin-top:clamp(5px,calc(4svh - 18px),10px)}
  #about-section .heroMotion{top:clamp(54%, calc(30% + 44vw), 62%)}
 }
+
+#profilePreview{width:min(94vw,760px);margin:auto;overflow:auto;overscroll-behavior:contain;background:#fcfaf6;color:#292621}
+#profilePreview .profileBar{position:sticky;top:0;display:flex;align-items:center;gap:18px;padding:6px 14px 6px 20px;background:#f3efe8;border-bottom:1px solid #dad3c9;font-size:15px}
+#profilePreview a{margin-left:auto;color:#874329;text-decoration:underline;text-underline-offset:4px}
+#profilePreview button{width:40px;height:40px;font-size:26px;line-height:1}
+#profilePreview img{display:block;width:100%;height:auto}
+html:has(#profilePreview[open]){overflow:hidden}
 </style>
 </body></html>
