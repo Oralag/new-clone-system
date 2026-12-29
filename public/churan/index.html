@@ -6476,24 +6476,9 @@ html body #sheet[data-view=single] .sectionHead .packIntro p{width:min(100%,940p
 #folioRun .shelf-poster .artEntry[data-fit="native"] .artMat .shelfImg{object-fit:contain!important}
 
 @media screen and (max-width:760px) and (orientation:portrait){
- #about-section .heroType .coverSignature{
-  margin:clamp(7px,1.5svh,16px) 0 0 65%;
-  width:min(20vw,12svh,115px);
-  transform:rotate(-5deg);
- }
- #about-section .heroType::before,
- #about-section .coverFrame::after{
-  content:"";position:absolute;pointer-events:none;
- }
- #about-section .heroType::before{
-  left:50%;top:-4svh;transform:translate(-50%,-50%);
-  width:6px;height:6px;border-radius:50%;background:#c85a44;
-  box-shadow:-12px 0 #819791,12px 0 #dfa544;
- }
- #about-section .coverFrame::after{
-  left:7%;bottom:calc(5% + 6px);width:54px;height:7px;
-  background:linear-gradient(90deg,#839d96 0 18%,transparent 18% 21%,#e9b54d 21% 39%,transparent 39% 42%,#d88449 42% 60%,transparent 60% 63%,#bf4b39 63% 81%,transparent 81% 84%,#395b87 84%);
- }
+ #about-section .heroType{top:clamp(4%, calc(16svh - 19vw), 8%)}
+ #about-section .heroType .coverSignature{transform:none;width:min(20vw,11svh,115px);margin-top:clamp(5px,calc(4svh - 18px),10px)}
+ #about-section .heroMotion{top:clamp(54%, calc(30% + 44vw), 62%)}
 }
 </style>
 </body></html>
