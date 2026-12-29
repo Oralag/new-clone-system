@@ -3531,7 +3531,15 @@ function openContactNote(){
  });
 }
 function dismiss(){if(inside.querySelector('.editor'))render();else pop.close()}$('close').onclick=dismiss;pop.onclick=e=>{if(e.target===pop)dismiss()};pop.oncancel=e=>{e.preventDefault();dismiss()}
-function zoom(src,tall=false){openBox('<img class="'+(src===d.list.find(x=>x.id==='perrier-tote')?.cover?'perrierTote':tall?'tallPreview':'')+'" alt="放大预览" src="'+src+'">');inside.firstChild.onclick=()=>pop.close()}
+function zoom(src,tall=false){
+ const reader=stripView(src)
+ if(reader){
+  openBox('')
+  inside.append(reader)
+  reader.onclick=()=>pop.close()
+  return
+ }
+ openBox('<img class="'+(src===d.list.find(x=>x.id==='perrier-tote')?.cover?'perrierTote':tall?'tallPreview':'')+'" alt="放大预览" src="'+src+'">');inside.firstChild.onclick=()=>pop.close()}
 function refreshPackaging(draft,defaults){
  const previous={"orion-watermelon":{"covers":["94237e55ed1e09b14c4724fc.webp","112459:pTTboXThS5anoZtCpTKNkXbNoB2m+Hfi"],"images":{"94237e55ed1e09b14c4724fc.webp":0,"112459:pTTboXThS5anoZtCpTKNkXbNoB2m+Hfi":0}},"sirio-health":{"covers":["336f51f0cd9462e4b4dc1810.webp","143927:8x4d9SOBg1n/y621sXZhb8YC7geSuVX9"],"images":{"336f51f0cd9462e4b4dc1810.webp":0,"143927:8x4d9SOBg1n/y621sXZhb8YC7geSuVX9":0,"7d1511c9b3dcf7e461d1e56d.webp":1,"103851:en1tE166uDcUzVJ86sGdZgCLqNlOahUI":1,"c38e2a56764b8d389bf4d90a.webp":2,"126287:jLwRz+3q7mu/3+pGlbtiS6u6oq059WJE":2}},"nestle-coffee":{"covers":["e7433d68e863562f15f3aa06.webp","101135:av8iqGDXMjEgKumuH+nlsDOQA/sZAJ9F"],"images":{"1dd1eaebe58128fdf2f357ab.webp":1,"93847:Tyk+zhYiyeeVoH0mB5+14EGXc5p2qVq9":1,"0ddca60093827077cf91ac22.webp":2,"210759:gJ431nAldXRqs9onaOYQWl4/332ylGvm":2,"7196f17f50cd4baa06508c9a.webp":3,"196407:QnhZ0muTtM+EQAhc2IrT+TioEJ2AGS3z":3,"5a80debf6bc2727aaf6358af.webp":4,"223667:ttqu9poRf3A7nUElACG3WsHBZTZKBVjJ":4}}}
  function signature(src){
@@ -3579,8 +3587,74 @@ document.addEventListener('error',event=>{
  const inline=requestedImageFallbacks[name];
  if(inline){img.dataset.inlineRescue='true';img.src=inline;}
 },true);
+// Small gallery previews and independent image strips keep mobile decoding bounded.
+const stripFiles={
+ "media/01b7064a836658ce81fd898b.jpg": [
+  "01b7064a836658",
+  1120,
+  14850
+ ],
+ "media/02c4fe829ebe2f0dc72fb29a.jpg": [
+  "02c4fe829ebe2f",
+  1120,
+  6538
+ ],
+ "media/orion-campaign-long-v66.jpg": [
+  "orion-campaign",
+  750,
+  13129
+ ],
+ "media/orion-detail-long-v66.png": [
+  "orion-detail-l",
+  1120,
+  16249
+ ],
+ "media/perrier-ginger-lime-detail-v68.jpg": [
+  "perrier-ginger",
+  1000,
+  10760
+ ],
+ "media/perrier-product-detail-v66.jpg": [
+  "perrier-produc",
+  750,
+  12109
+ ],
+ "media/perrier-valentine-long-v66.jpg": [
+  "perrier-valent",
+  750,
+  9609
+ ],
+ "media/soy-crisp-detail-v68.jpg": [
+  "soy-crisp-deta",
+  750,
+  11287
+ ]
+}
+function stripPreview(src){
+ const file=stripFiles[src]
+ return file?'media/reader/'+file[0]+'.webp':src
+}
+function stripView(src){
+ const path=src.split('/').pop()
+ const file=Object.entries(stripFiles).find(([original,[key]])=>path===key+'.webp'||path===original.split('/').pop())
+ if(!file)return null
+ const [key,w,h]=file[1]
+ const wrap=document.createElement('div')
+ wrap.className='stripView'
+ wrap.style.maxWidth=w+'px'
+ for(let y=0;y<h;y+=1450){
+  const part=new Image(w,Math.min(1450,h-y))
+  part.loading=y?'lazy':'eager'
+  part.decoding='async'
+  part.alt='长图第 '+(1+y/1450)+' 段'
+  part.src='media/reader/'+key+'-'+y/1450+'.webp'
+  wrap.append(part)
+ }
+ return wrap
+}
 const mediaCache=new Map()
 function mediaURL(src){
+ if(stripFiles[src])return stripPreview(src)
  if(!src||src.length<95000||typeof window==='undefined'||!window.URL?.createObjectURL||!window.atob)return src
  const found=mediaCache.get(src)
  if(found)return found
@@ -3609,7 +3683,7 @@ function revealOriginal(img,src){
  full.src=src
 }
 function saucePreview(src,thumbnail=false){
- return src===sauceOriginal?'media/ty-sauce-'+(thumbnail?'thumb':'read')+'.webp':mediaURL(src)
+ return mediaURL(src)
 }
 function sauceTag(src,i){
  if(i===0&&src===sauceOriginal)return 'data-full="'+src+'" src="'+saucePreview(src)+'"'
@@ -3695,8 +3769,9 @@ function viewBoardImage(section,trigger){
  function show(n,initial=false){
   if(closing||n<0||n>=pins.length)return
   const button=pins[n],thumb=button.querySelector('img')
-  const img=thumb.cloneNode(false)
-  if(thumb.dataset.full)img.src=saucePreview(thumb.dataset.full)
+  const reader=stripView(thumb.dataset.full||thumb.src)
+  const img=reader||thumb.cloneNode(false)
+  if(!reader&&thumb.dataset.full)img.src=saucePreview(thumb.dataset.full)
   const direction=n-current
   current=n
   img.loading='eager'
@@ -3704,11 +3779,11 @@ function viewBoardImage(section,trigger){
   img.draggable=false
   const w=thumb.naturalWidth||Number(thumb.getAttribute('width'))
   const h=thumb.naturalHeight||Number(thumb.getAttribute('height'))
-  const long=h>5.5*w
+  const long=!!reader||h>5.5*w
   stage.classList.toggle('long',long)
   activeImage=img
   stage.replaceChildren(img)
-  if(thumb.dataset.full)revealOriginal(img,thumb.dataset.full)
+  if(!reader&&thumb.dataset.full)revealOriginal(img,thumb.dataset.full)
   stage.scrollTop=0
   title.textContent=thumb.alt
   counter.textContent=num(n)+' / '+String(pins.length).padStart(2,'0')
@@ -4571,7 +4646,7 @@ function brandStory(p,photos){
   return '<figure class="packPlate"><button class="pin" type="button" aria-label="放大查看 '+label+'"><img src="'+src+'" loading="lazy" decoding="async" alt="'+label+'"'+dimensions+'></button><figcaption>'+label+'</figcaption></figure>'
  }).join('')
  if(p.id==='fmcg-longform'){const labels=['好丽友 · 详情长图','好丽友 · 品牌活动长图','巴黎水小酒馆 · 情人节主题长图','巴黎水 · 产品详情长图','豆腐脆 · 产品详情长图','巴黎水 · 生姜青柠详情长图'],alts=['好丽友详情长图','好丽友品牌活动长图','巴黎水小酒馆情人节活动长图','巴黎水产品详情长图','豆腐脆产品详情长图','巴黎水生姜青柠详情长图'],sizes=pinSizes['fmcg-longform']||[];return '<div class="materialLongGrid">'+photos.map((src,i)=>'<figure><img loading="lazy" decoding="async" class="longSource" width="'+(sizes[i]?.[0]||141)+'" height="'+(sizes[i]?.[1]||2047)+'" alt="'+(alts[i]||'快消品产品详情长图')+'" src="'+src+'"><figcaption>'+(labels[i]||'快消品详情长图')+'</figcaption></figure>').join('')+'</div>'}
- if(p.id==='nomadic-dairy')return '<aside class="nomadicMini"><img src="media/nomadic-mini-code-v26.webp" alt="牧区纯坊微信小程序码" width="942" height="916"><div><strong>牧区纯坊小程序</strong><span>微信扫码进入小程序</span></div><div class="miniCredits"><b>VIBE CODING</b><span>独立构思与设计 · 借助 AI 完成开发</span></div></aside><div class="nomadicPdf"><a href="media/nomadic-brand-plan.pdf" target="_blank" rel="noopener">查看原 PDF</a>'+Array.from({length:37},(_,i)=>'<img src="media/nomadic-brand-pdf/page-'+String(i+1).padStart(2,'0')+'.jpg" width="1287" height="925" loading="lazy" decoding="async" alt="牧区纯坊品牌策划方案 第 '+(i+1)+' 页">').join('')+'</div>'
+ if(p.id==='nomadic-dairy')return '<aside class="nomadicMini"><img src="media/nomadic-mini-code-v26.webp" alt="牧区纯坊微信小程序码" width="942" height="916"><div><strong>牧区纯坊小程序</strong><span>微信扫码进入小程序</span></div><div class="miniCredits"><b>VIBE CODING</b><span>独立构思与设计 · 借助 AI 完成开发</span></div></aside><div class="nomadicPdf"><div class="pdfLinks"><a href="media/brand-mobile.pdf" target="_blank" rel="noopener">查看轻量 PDF（2.8 MB）</a><a href="media/nomadic-brand-plan.pdf" target="_blank" rel="noopener">原版 PDF（13 MB）</a></div>'+Array.from({length:37},(_,i)=>'<img src="media/reader/page-'+String(i+1).padStart(2,'0')+'.webp" width="1287" height="925" loading="'+(i<2?'eager':'lazy')+'" fetchpriority="'+(i===0?'high':'auto')+'" decoding="async" alt="牧区纯坊品牌策划方案 第 '+(i+1)+' 页">').join('')+'</div>'
  if(p.id!=='tianyuanguipu'||photos.length<9)return photos.map((src,j)=>{
   const label=esc(pageName(p,j)),cap=photos.length>1?'<small>'+num(j)+'</small>'+label:label
   return '<figure class="packPlate"><button class="pin" type="button" aria-label="放大查看 '+label+'"><img src="'+src+'" loading="lazy" decoding="async" alt="'+label+'"></button><figcaption>'+cap+'</figcaption></figure>'
@@ -5816,7 +5891,7 @@ main.querySelectorAll('.gallery img:not(.relatedPack img)').forEach(el=>el.oncli
  if(el.previousElementSibling)sheet.scrollTop+=el.getBoundingClientRect().top-$('switcher').getBoundingClientRect().bottom
  }else {
   zoom(el.src,el.classList.contains('tySauceArt')||el.naturalHeight>el.naturalWidth*5.5)
-  if(el.dataset.full)revealOriginal(inside.firstElementChild,el.dataset.full)
+  if(el.dataset.full&&!inside.querySelector(".stripView"))revealOriginal(inside.firstElementChild,el.dataset.full)
  }
 })
 $('endTop').onclick=()=>$('jumphome').click()
@@ -5829,7 +5904,7 @@ $('printBio').onclick=()=>{
  preview.id='profilePreview'
  preview.setAttribute('aria-label','个人简介 PDF 预览')
  preview.innerHTML=`<div class="profileBar"><strong>个人简介</strong><a href="churan-profile.pdf" download="初然-个人简介.pdf">下载 PDF</a><button type="button" aria-label="关闭预览">×</button></div>
- <img src="churan-preview.png" alt="初然个人简介，含联系方式、教育背景、工作经历、荣誉与证书、软件与工具">`
+ <img src="churan-preview.webp" alt="初然个人简介，含联系方式、教育背景、工作经历、荣誉与证书、软件与工具">`
  document.body.append(preview)
  preview.querySelector('button').onclick=()=>preview.close()
  preview.onclick=e=>{if(e.target===preview)preview.close()}
@@ -6498,5 +6573,10 @@ html body #sheet[data-view=single] .sectionHead .packIntro p{width:min(100%,940p
 #profilePreview button{width:40px;height:40px;font-size:26px;line-height:1}
 #profilePreview img{display:block;width:100%;height:auto}
 html:has(#profilePreview[open]){overflow:hidden}
+
+#pop:has(.stripView){overflow:auto;overscroll-behavior:contain}
+#pop #inside .stripView,#pinViewer .view-stage.long .stripView{display:block;flex:none;width:92vw;max-width:100%;margin:auto}
+#pop #inside .stripView img,#pinViewer .view-stage.long .stripView img{display:block;width:100%;height:auto;max-width:100%;max-height:none;margin:0;padding:0;border-radius:0}
+.pdfLinks{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px 20px;margin:12px 0;font-size:14px;text-decoration:underline;text-underline-offset:4px}
 </style>
 </body></html>
