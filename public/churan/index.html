@@ -3481,7 +3481,7 @@ function applyRequestedPortfolioUpdates(data){
  const jinluoA='media/jinluo-display-a.webp',jinluoB='media/jinluo-display-b.webp'
  const poster=data.list.find(p=>p.id==='poster-design')
  if(poster){poster.pics=poster.pics.map((src,i)=>i===0?nescafe:src).filter(src=>src!==posterArt&&src!==redPoster);poster.cover=nescafe;for(const src of [jinluoA,jinluoB])if(!poster.pics.includes(src))poster.pics.push(src);poster.posterDetailsOnly=[...new Set([...(poster.posterDetailsOnly||[]),jinluoA,jinluoB])]}
- const perrierCase={id:'perrier-collection',type:'海报设计',title:'巴黎水',en:'PERRIER',date:'',brief:'巴黎水小酒馆主题、品牌物料与系列包装',desc:'以巴黎水小酒馆主题为主线，呈现系列包装、品牌手册展开图与高清活动详情长图。',notes:'系列包装设计\n品牌手册物料\n情人节主题长图\n产品详情页',cover,pics:[cover,gift,carton,brochure,campaign,menu,gingerDetail,posterArt,redPoster],posterDetailsOnly:[gift,carton,brochure,campaign,menu,gingerDetail,posterArt,redPoster]}
+ const perrierCase={id:'perrier-collection',type:'海报设计',title:'巴黎水',en:'PERRIER',date:'',brief:'巴黎水小酒馆主题、品牌物料与系列包装',desc:'以巴黎水小酒馆主题为主线，呈现系列包装、品牌手册展开图与高清活动详情长图。',notes:'系列包装设计\n品牌手册物料\n情人节主题长图\n产品详情页',cover,pics:[cover,gift,carton,brochure,campaign,menu,gingerDetail,redPoster],posterDetailsOnly:[gift,carton,brochure,campaign,menu,gingerDetail,redPoster]}
  const otherPack=data.list.find(p=>p.id==='other-pack-proposals')
  if(otherPack)otherPack.pics=otherPack.pics.filter(src=>src!==jinluoA&&src!==jinluoB)
  data.list=data.list.filter(p=>!['perrier-tote','perrier-collection','jinluo-display-material'].includes(p.id))
@@ -3697,11 +3697,11 @@ pinSizes['nestle-coffee'].splice(1,0,[864,1152])
 pinSizes['other-pack-proposals']=[[1024,1024],[1024,1024],[1024,1024],[864,1152],[864,1152],[864,1152],[2048,1152],[2048,1382],[864,1152]]
 pinSizes['poster-design'].splice(0,1,[1235,2048])
 pinSizes['poster-design']=[[682,1024],[1365,2048],[1365,2048],[1370,2048],[1462,2048],[1447,2048],[1447,2048],[1447,2048],[2048,1152],[2048,1382]]
-pinSizes['perrier-collection']=[[864,1209],[2048,2048],[864,1152],[1344,756],[750,9609],[750,12109],[1000,10760],[864,1152],[197,345]]
+pinSizes['perrier-collection']=[[864,1209],[2048,2048],[864,1152],[1344,756],[750,9609],[750,12109],[1000,10760],[197,345]]
 pinSizes['fmcg-longform']=[[3125,45338],[750,13129],[750,9609],[750,12109],[750,11287],[1000,10760]]
 pinSizes['nestle-coffee']=[[2048,2048],[2048,2048],[2048,2048],[2048,2048],[2048,2048],[864,1152]]
 function pageName(p,j){
- if(p.id==='perrier-collection')return ['巴黎水小酒馆 · 情人节主题海报','巴黎水 · 马年新春礼盒','巴黎水 · 西柚青柠整箱包装','巴黎水 · 品牌手册展开图','巴黎水小酒馆 · 活动详情长图','巴黎水 · 情人节产品详情','巴黎水 · 生姜青柠详情长图','巴黎水 · 经典复刻海报','巴黎水 · 马年新春海报'][j]||p.title
+ if(p.id==='perrier-collection')return ['巴黎水小酒馆 · 情人节主题海报','巴黎水 · 马年新春礼盒','巴黎水 · 西柚青柠整箱包装','巴黎水 · 品牌手册展开图','巴黎水小酒馆 · 活动详情长图','巴黎水 · 情人节产品详情','巴黎水 · 生姜青柠详情长图','巴黎水 · 马年新春海报'][j]||p.title
  if(p.id==='fmcg-longform')return ['好丽友 · 详情长图','好丽友 · 品牌活动长图','巴黎水小酒馆 · 情人节主题长图','巴黎水 · 产品详情长图','豆腐脆 · 产品详情长图','巴黎水 · 生姜青柠详情长图'][j]||p.title
  if(p.id==='poster-design'&&j===8)return '金锣 · 终端陈列展示'
  if(p.id==='poster-design'&&j===9)return '金锣 · 终端堆头展示'
