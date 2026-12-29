@@ -3721,6 +3721,17 @@ function pageName(p,j){
  return labels[p.id]?.[j]||p.title
 }
 // Preserve native scrolling. Decode nearby images before they enter the viewport.
+function packPreview(src){
+ return /^media\/[\w-]+\.webp$/.test(src)?src.replace('media/','media/pack-preview/'):mediaURL(src)
+}
+function loadPin(img){
+ if(img.dataset.preview){
+  img.fetchPriority='high'
+  img.src=img.dataset.preview
+  delete img.dataset.preview
+ }
+ img.loading='eager'
+}
 function prepareBoard(wall){
  if(!('IntersectionObserver' in window))return
  const visibleSoon=new IntersectionObserver(entries=>{
@@ -3728,10 +3739,10 @@ function prepareBoard(wall){
    if(!entry.isIntersecting)continue
    const img=entry.target
    visibleSoon.unobserve(img)
-   if(!img.complete)img.loading='eager'
+   loadPin(img)
    if(img.decode)img.decode().catch(()=>{})
   }
- },{root:$('sheet'),rootMargin:'100% 0px 100% 0px'})
+ },{rootMargin:'360px 180px'})
  wall.warm=visibleSoon
 }
 function viewBoardImage(section,trigger){
@@ -3770,7 +3781,9 @@ function viewBoardImage(section,trigger){
   if(closing||n<0||n>=pins.length)return
   const button=pins[n],thumb=button.querySelector('img')
   const reader=stripView(thumb.dataset.full||thumb.src)
+  if(thumb.dataset.preview)loadPin(thumb)
   const img=reader||thumb.cloneNode(false)
+  if(thumb.dataset.original)revealOriginal(img,thumb.dataset.original)
   if(!reader&&thumb.dataset.full)img.src=saucePreview(thumb.dataset.full)
   const direction=n-current
   current=n
@@ -3793,7 +3806,7 @@ function viewBoardImage(section,trigger){
   else motion(img,[{opacity:.48,transform:'translateX('+(direction*12)+'px)'},{opacity:1,transform:'none'}],145)
   for(const i of [n-1,n+1]){
    const adjacent=pins[i]?.querySelector('img')
-   if(adjacent){adjacent.loading='eager';if(adjacent.decode)adjacent.decode().catch(()=>{})}
+   if(adjacent){loadPin(adjacent);if(adjacent.decode)adjacent.decode().catch(()=>{})}
   }
  }
  function finish(){
@@ -3910,7 +3923,12 @@ function displayWall(group,type){
    pin.style.setProperty('--tone',tones[p.id]?.[j]||'#e8e5dc')
    img.decoding='async'
    if(isSauce&&src===sauceOriginal){img.dataset.full=src;img.src=saucePreview(src,true)}
-   else img.src=mediaURL(src)
+   else if(type==='包装设计'&&src.startsWith('media/')&&src.endsWith('.webp')){
+    img.dataset.original=src
+    img.onerror=()=>{img.onerror=null;img.src=src}
+    img.dataset.preview=packPreview(src)
+    if(!wall.warm)loadPin(img)
+   }else img.src=mediaURL(src)
    if(images.length>1||type==='包装设计')pin.innerHTML='<span><small>'+num(j)+'</small>'+esc(name)+'</span>'
    pin.prepend(img)
    pin.onclick=()=>viewBoardImage(section,pin)
@@ -4025,7 +4043,7 @@ function showWork(i,all=d.list[i]?.type!=='品牌设计',restoreY=0,tyFile=0){
  rail.dataset.group=type
  rail.innerHTML=[-1,...group].map((k,j)=>{
  const title=j?d.list[k].title:'全部'
- const imgs=(j?[k]:group.slice(0,3)).map(n=>'<img data-case="'+esc(d.list[n].id)+'" alt="" src="'+mediaURL(d.list[n].cover)+'">').join('')
+ const imgs=(j?[k]:group.slice(0,3)).map(n=>'<img data-case="'+esc(d.list[n].id)+'" alt="" src="'+(isPack?packPreview(d.list[n].cover):mediaURL(d.list[n].cover))+'">').join('')
  return '<button aria-pressed="'+(j?!all&&k===i:all)+'"><span class="casePocket">'+imgs+'<i><small>'+(j?'CASE '+num(j-1):'ALL / '+group.length)+'</small><span class="folderTitle">'+esc(title)+'</span></i></span></button>'
  }).join('')
  Array.from(rail.children).forEach((btn,j)=>btn.onclick=()=>showWork(group[Math.max(0,j-1)],!j))
